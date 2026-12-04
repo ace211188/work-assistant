@@ -67,7 +67,7 @@ typography:
     fontFamily: "EB Garamond, serif"
     fontSize: "12px"
     fontWeight: 400
-    letterSpacing: "0.16em"
+    letterSpacing: "0.06em"
   label-tag:
     fontFamily: "EB Garamond, Noto Serif TC, serif"
     fontSize: "12px"
@@ -212,7 +212,7 @@ components:
 - **Body reading**（400，15px，行高 1.9）：可讀的段落：思考內文、問候語、晚上摘要、空狀態說明。
 - **Body**（400，16px，行高約 1.375）：列表項目、表單；輸入框固定 16px，避免 iPhone 自動放大。
 - **Meta**（400 斜體，13.5px，字距 0.02em）：次要資訊、說明、切換（`Morning／Evening`）、文字連結。英文是 Garamond 斜體，中文保持正體。
-- **Label nav**（400，12px，字距 0.16em，全大寫）：底部工具列的 `TODAY／TASKS／SETTINGS`，目前頁面用 1px 底線（下移 6px）標示。
+- **Label nav**（400，12px，字距 0.06em，全大寫）：底部工具列的 `TODAY／TASKS／LESSONS／SETTINGS`，目前頁面用 1px 底線（下移 6px）標示。2026-12-04 加入 Lessons 後四格變窄，字距從 0.16em 收到 0.06em，375px 寬的手機才不會擠在一起。
 - **Label tag**（400，12px，行高 20px）：急件小標籤。
 - 按鈕文字 600；行動列的小按鈕 14px。
 
@@ -226,7 +226,7 @@ components:
 ## Layout
 
 單欄、置中、手機優先，電腦上是同一欄放在畫面中央，沒有任何斷點切換。
-- 內容欄最寬 576px，左右 20px 留白；頂部 `max(20px, safe-area-inset-top)`，底部留 144px 給浮起的工具列。
+- 內容欄最寬 576px，左右 20px 留白（例外：Lessons 頁最寬 1024px，月曆照使用者要求做成 Notion 月曆那樣的大格子，每堂課一張小卡寫名字、教室、金額；手機上教室縮成一個字）；頂部 `max(20px, safe-area-inset-top)`，底部留 144px 給浮起的工具列。
 - 刊頭上距 24px，左對齊；右側可放切換或動作，與刊頭底部對齊。
 - 段落節奏：分段標題上 30px、下 10px；卡片內距 14px／16px（思考卡 18px）；卡片之間或堆疊元素 8px；同列元素間距 12px。
 - 卡片內的列表以細線分隔，每列上下約 10–11px，加上 44px 的點擊範圍。

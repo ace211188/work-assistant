@@ -1,7 +1,8 @@
 // 個人工作助理｜Apple 行事曆同步
 //
-// 由資料庫排程（pg_cron）每 30 分鐘呼叫一次。讀取 iCloud 行事曆未來幾天的行程，
+// 由資料庫排程（pg_cron）每 30 分鐘呼叫一次。讀取 iCloud 行事曆從今天到下個月底的行程，
 // 寫進 pa_calendar_events（source = 'apple'）。Apple 行事曆是宇群的個人行事曆，所以每筆都算他的行程。
+// 同步完呼叫 pa_sync_lessons()，把「教課」行事曆變成上課紀錄（pa_students、pa_lessons）。
 // Google 教室行事曆由早晚雲端排程透過連接器同步（source = 'google'），這裡不碰。
 //
 // 需要的 Supabase secrets（由使用者自行設定，不經過對話）：
@@ -15,8 +16,15 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import ICAL from "npm:ical.js@2";
 import { createDAVClient } from "npm:tsdav@2";
 
-const DAYS_AHEAD = 8;
 const TZ_OFFSET = "+08:00";
+
+// 同步到「下個月底」：教課紀錄要算本月預估薪水，下個月的課也要先看得到
+function endOfNextMonth(todayTaipei: string): Date {
+  const [y, m] = todayTaipei.split("-").map(Number);
+  const first = new Date(Date.UTC(y, m + 1, 1)); // 下下個月 1 號（UTC 月份從 0 起算，所以 m+1）
+  const ymd = first.toISOString().slice(0, 10);
+  return new Date(`${ymd}T00:00:00${TZ_OFFSET}`);
+}
 
 type Occurrence = {
   external_id: string;
@@ -116,8 +124,10 @@ Deno.serve(async () => {
   if (!owner) return Response.json({ ok: false, error: "還沒有擁有者帳號" });
 
   const syncStartedAt = new Date().toISOString();
-  const start = new Date(new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Taipei" }) + `T00:00:00${TZ_OFFSET}`);
-  const end = new Date(start.getTime() + DAYS_AHEAD * 86400_000);
+  const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Taipei" });
+  const start = new Date(`${today}T00:00:00${TZ_OFFSET}`);
+  const end = endOfNextMonth(today);
+  const days = Math.round((end.getTime() - start.getTime()) / 86400_000);
 
   try {
     const client = await createDAVClient({
@@ -155,7 +165,18 @@ Deno.serve(async () => {
       .lt("start_at", end.toISOString())
       .lt("synced_at", syncStartedAt);
 
-    const result = { ok: true, calendars: calendars.length, events: rows.length, days: DAYS_AHEAD };
+    // 把「教課」行事曆變成上課紀錄（學生清單、每堂課；請假由 App 標）。
+    // 一筆行程都沒抓到多半是 iCloud 暫時出錯，這輪先不動上課紀錄，免得未來的課全被當成「不見了」
+    const { data: lessons, error: lessonError } =
+      rows.length > 0 ? await supabase.rpc("pa_sync_lessons") : { data: "skipped", error: null };
+
+    const result = {
+      ok: true,
+      calendars: calendars.length,
+      events: rows.length,
+      days,
+      lessons: lessonError ? { error: lessonError.message } : lessons,
+    };
     await log(result);
     return Response.json(result);
   } catch (e) {

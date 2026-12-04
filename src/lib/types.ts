@@ -164,3 +164,26 @@ export type Brief<C> = {
   status: "draft" | "confirmed";
   created_at: string;
 };
+
+// 教課紀錄：課從 Apple「教課」行事曆自動來，App 只標請假
+export type Classroom = "序曲" | "領域";
+export type Student = {
+  id: number;
+  name: string;
+  aliases: string[];
+  classroom: Classroom | null;
+  kind: "student" | "ignore";
+  active: boolean;
+  note: string | null;
+};
+export type LessonStatus = "scheduled" | "leave" | "gone";
+export type Lesson = {
+  id: number;
+  student_id: number;
+  start_at: string;
+  end_at: string | null;
+  status: LessonStatus;
+  external_id: string | null;
+  note: string | null;
+};
+export type TeachRate = { classroom: Classroom; rate: number | null };

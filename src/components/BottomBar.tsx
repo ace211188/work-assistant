@@ -4,10 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import { IconPlus, IconX, IconArrowUp } from "@tabler/icons-react";
 import type { AssistantData } from "@/lib/useData";
 
-export type Tab = "today" | "todos" | "settings";
+export type Tab = "today" | "todos" | "lessons" | "settings";
 const TABS: { key: Tab; label: string }[] = [
   { key: "today", label: "Today" },
   { key: "todos", label: "Tasks" },
+  { key: "lessons", label: "Lessons" },
   { key: "settings", label: "Settings" },
 ];
 
@@ -65,14 +66,14 @@ export default function BottomBar({ tab, onTab, data }: { tab: Tab; onTab: (t: T
             )}
           </form>
         ) : (
-          <nav className="flex w-full items-center pl-3 pr-2">
+          <nav className="flex w-full items-center pl-2 pr-2">
             <div className="relative flex flex-1">
               {TABS.map((t) => (
                 <button
                   key={t.key}
                   onClick={() => onTab(t.key)}
                   aria-current={tab === t.key ? "page" : undefined}
-                  className="flex h-[46px] flex-1 items-center justify-center font-[family-name:var(--font-garamond)] text-[12px] uppercase tracking-[0.16em]"
+                  className="flex h-[46px] flex-1 items-center justify-center font-[family-name:var(--font-garamond)] text-[12px] uppercase tracking-[0.06em]"
                 >
                   {t.label}
                 </button>
@@ -80,7 +81,7 @@ export default function BottomBar({ tab, onTab, data }: { tab: Tab; onTab: (t: T
               {/* 選中分頁下方的底線，切換時滑過去 */}
               <span
                 aria-hidden
-                className="slide-indicator pointer-events-none absolute bottom-[9px] left-0 flex w-1/3 justify-center"
+                className="slide-indicator pointer-events-none absolute bottom-[9px] left-0 flex w-1/4 justify-center"
                 style={{ transform: `translateX(${TABS.findIndex((t) => t.key === tab) * 100}%)` }}
               >
                 <span className="h-px w-10 bg-fg" />

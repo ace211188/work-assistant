@@ -31,3 +31,8 @@ export function dateLabel(date: string | null | undefined): string {
 export function dayRange(date: string): { from: string; to: string } {
   return { from: `${date}T00:00:00+08:00`, to: `${date}T23:59:59+08:00` };
 }
+
+// ISO 時間 → 台北日期 YYYY-MM-DD
+export function taipeiDateOf(iso: string): string {
+  return new Date(iso).toLocaleDateString("sv-SE", { timeZone: TZ });
+}

@@ -123,12 +123,45 @@ function sampleData(): Record<string, Row[]> {
         },
       },
     ],
+    ...lessonSample(today),
     pa_work_hours: [
       { id: 1, weekday: 2, start_time: "10:00", end_time: "21:00" }, { id: 2, weekday: 3, start_time: "10:00", end_time: "21:00" },
       { id: 3, weekday: 4, start_time: "13:00", end_time: "21:00" }, { id: 4, weekday: 6, start_time: "09:00", end_time: "18:00" },
     ],
     pa_exceptions: [{ id: 1, date: taipeiDate(2), start_time: null, end_time: null, kind: "rest", note: "家庭日" }],
     pa_recurrences: [{ id: 1, title: "繳房租", rule: "FREQ=MONTHLY;BYMONTHDAY=5", category: "財務", active: true }],
+  };
+}
+
+// 教課示範資料：本月每位學生每週一堂，幾堂請假、一堂從行事曆不見了、兩個還沒分類的新名字
+function lessonSample(today: string): Record<string, Row[]> {
+  const roster: [string, string | null, number, string][] = [
+    ["Teddy", "序曲", 2, "17:00"], ["熙恩", "序曲", 0, "10:00"], ["仲寬", "序曲", 0, "11:00"], ["品言", "序曲", 6, "14:00"],
+    ["晅毅", "序曲", 6, "15:00"], ["尚謙", "序曲", 3, "18:00"], ["紫瑄", "領域", 5, "16:00"], ["惠琦", "領域", 5, "17:00"],
+    ["一誠", "領域", 3, "15:00"], ["Tina", null, 4, "16:00"], ["蛋頭", null, 4, "17:00"],
+  ];
+  const students = roster.map(([name, classroom], i) => ({
+    id: i + 1, name, aliases: name === "惠琦" ? ["惠琪"] : [], classroom, kind: "student", active: true, note: null,
+  }));
+  const [y, m] = today.split("-").map(Number);
+  const days = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const lessons: Row[] = [];
+  let id = 1;
+  for (let d = 1; d <= days; d++) {
+    const date = `${today.slice(0, 7)}-${String(d).padStart(2, "0")}`;
+    const wd = new Date(`${date}T12:00:00+08:00`).getDay();
+    roster.forEach(([, , day, time], i) => {
+      if (day !== wd) return;
+      const status = id % 13 === 5 ? "leave" : id === 12 && date > today ? "gone" : "scheduled";
+      lessons.push({ id: id++, student_id: i + 1, start_at: `${date}T${time}:00+08:00`, end_at: null, status, external_id: "demo", note: null });
+    });
+  }
+  // 一堂在 App 手動加的約課（external_id 為 null）
+  lessons.push({ id: id++, student_id: 2, start_at: `${today.slice(0, 7)}-18T19:00:00+08:00`, end_at: null, status: "scheduled", external_id: null, note: "加課" });
+  return {
+    pa_students: students,
+    pa_lessons: lessons,
+    pa_teach_rates: [{ classroom: "序曲", rate: 550 }, { classroom: "領域", rate: 480 }],
   };
 }
 
