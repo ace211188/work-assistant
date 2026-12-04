@@ -133,35 +133,68 @@ function sampleData(): Record<string, Row[]> {
   };
 }
 
-// 教課示範資料：本月每位學生每週一堂，幾堂請假、一堂從行事曆不見了、兩個還沒分類的新名字
+// 教課示範資料：每位學生一個固定時段（哲瑋隔週）、惠琦是約課；上個月已保存；行事曆和 App 有兩處不一樣
 function lessonSample(today: string): Record<string, Row[]> {
-  const roster: [string, string | null, number, string][] = [
-    ["Teddy", "序曲", 2, "17:00"], ["熙恩", "序曲", 0, "10:00"], ["仲寬", "序曲", 0, "11:00"], ["品言", "序曲", 6, "14:00"],
-    ["晅毅", "序曲", 6, "15:00"], ["尚謙", "序曲", 3, "18:00"], ["紫瑄", "領域", 5, "16:00"], ["惠琦", "領域", 5, "17:00"],
-    ["一誠", "領域", 3, "15:00"], ["Tina", null, 4, "16:00"], ["蛋頭", null, 4, "17:00"],
+  const roster: [string, string, number, string, 1 | 2][] = [
+    ["Teddy", "序曲", 2, "16:30", 1], ["熙恩", "序曲", 0, "11:00", 1], ["仲寬", "序曲", 0, "10:00", 1], ["品言", "序曲", 6, "11:30", 1],
+    ["晅毅", "序曲", 6, "17:00", 1], ["尚謙", "序曲", 3, "14:00", 1], ["紫瑄", "領域", 5, "17:00", 1], ["哲瑋", "領域", 1, "20:00", 2],
+    ["一誠", "領域", 3, "20:00", 1], ["惠琦", "領域", -1, "", 1],
   ];
   const students = roster.map(([name, classroom], i) => ({
-    id: i + 1, name, aliases: name === "惠琦" ? ["惠琪"] : [], classroom, kind: "student", active: true, note: null,
+    id: i + 1, name, aliases: name === "惠琦" ? ["惠琪"] : name === "一誠" ? ["ㄧ誠"] : [], classroom, kind: "student", active: true, note: null,
   }));
-  const [y, m] = today.split("-").map(Number);
-  const days = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const shift = (ym: string, n: number) => new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7) - 1 + n, 1)).toISOString().slice(0, 7);
+  const thisMonth = today.slice(0, 7);
+  const prevMonth = shift(thisMonth, -1);
+  const from = `${prevMonth}-01`;
+  const slots = roster
+    .map(([, , wd, time, every], i) => ({ id: i + 1, student_id: i + 1, weekday: wd, start_time: `${time}:00`, minutes: 60, every_weeks: every, start_date: from, end_date: null }))
+    .filter((sl) => sl.weekday >= 0);
   const lessons: Row[] = [];
+  const events: Row[] = [];
   let id = 1;
-  for (let d = 1; d <= days; d++) {
-    const date = `${today.slice(0, 7)}-${String(d).padStart(2, "0")}`;
-    const wd = new Date(`${date}T12:00:00+08:00`).getDay();
-    roster.forEach(([, , day, time], i) => {
-      if (day !== wd) return;
-      const status = id % 13 === 5 ? "leave" : id === 12 && date > today ? "gone" : "scheduled";
-      lessons.push({ id: id++, student_id: i + 1, start_at: `${date}T${time}:00+08:00`, end_at: null, status, external_id: "demo", note: null });
-    });
+  for (const ym of [prevMonth, thisMonth, shift(thisMonth, 1)]) {
+    const [y, m] = ym.split("-").map(Number);
+    const days = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    for (let d = 1; d <= days; d++) {
+      const date = `${ym}-${String(d).padStart(2, "0")}`;
+      const wd = new Date(`${date}T12:00:00+08:00`).getDay();
+      for (const sl of slots) {
+        if (sl.weekday !== wd) continue;
+        const weeks = Math.round((Date.parse(date) - Date.parse(sl.start_date)) / 604800000);
+        if (Math.floor(weeks) % sl.every_weeks !== 0) continue;
+        const start = `${date}T${sl.start_time.slice(0, 5)}:00+08:00`;
+        const status = id % 13 === 5 ? "leave" : "scheduled";
+        const locked = ym === prevMonth;
+        const c = students[sl.student_id - 1].classroom;
+        lessons.push({
+          id: id++, student_id: sl.student_id, start_at: start, end_at: null, status, external_id: null, note: null,
+          slot_id: sl.id, slot_date: date, moved: false, classroom: locked ? c : null, rate: locked ? (c === "序曲" ? 550 : 480) : null,
+        });
+        // 行事曆：最近兩週以後的課，名字用行事曆上的寫法；第 3 個星期三一誠那堂行事曆上沒有
+        if (date >= taipeiDate(-13) && ym === thisMonth && !(sl.student_id === 9 && d > 14 && d <= 21)) {
+          const name = students[sl.student_id - 1].aliases[0] ?? students[sl.student_id - 1].name;
+          events.push({ id: 100 + id, source: "apple", calendar_name: "教課", title: status === "leave" ? `${name}請假` : name, start_at: start, end_at: start, all_day: false, involves_me: true, involves_me_override: null });
+        }
+      }
+    }
   }
-  // 一堂在 App 手動加的約課（external_id 為 null）
-  lessons.push({ id: id++, student_id: 2, start_at: `${today.slice(0, 7)}-18T19:00:00+08:00`, end_at: null, status: "scheduled", external_id: null, note: "加課" });
+  // 惠琦約課：一堂在 App、一堂只在行事曆
+  lessons.push({ id: id++, student_id: 10, start_at: `${thisMonth}-18T16:00:00+08:00`, end_at: null, status: "scheduled", external_id: null, note: "約課", slot_id: null, slot_date: null, moved: false, classroom: null, rate: null });
+  events.push({ id: 999, source: "apple", calendar_name: "教課", title: "惠琪", start_at: `${thisMonth}-23T18:00:00+08:00`, end_at: `${thisMonth}-23T19:00:00+08:00`, all_day: false, involves_me: true, involves_me_override: null });
+  const prev = lessons.filter((l) => String(l.slot_date ?? "").startsWith(prevMonth));
   return {
     pa_students: students,
+    pa_student_slots: slots,
     pa_lessons: lessons,
+    pa_lesson_months: [{
+      month: from, locked_at: `${thisMonth}-05T00:00:00+08:00`,
+      lessons: prev.filter((l) => l.status === "scheduled").length,
+      leaves: prev.filter((l) => l.status === "leave").length,
+      salary: prev.filter((l) => l.status === "scheduled").reduce((n, l) => n + Number(l.rate), 0),
+    }],
     pa_teach_rates: [{ classroom: "序曲", rate: 550 }, { classroom: "領域", rate: 480 }],
+    lesson_calendar: events,
   };
 }
 
@@ -181,6 +214,7 @@ class Query implements PromiseLike<{ data: unknown; error: null }> {
   in(k: string, v: unknown[]) { this.filters.push((r) => v.includes(r[k])); return this; }
   gte(k: string, v: string) { this.filters.push((r) => String(r[k]) >= v); return this; }
   lte(k: string, v: string) { this.filters.push((r) => String(r[k]) <= v); return this; }
+  lt(k: string, v: string) { this.filters.push((r) => String(r[k]) < v); return this; }
   maybeSingle() { this.mode = "one"; return this; }
   single() { this.mode = "one"; return this; }
   insert() { this.write = true; return this; }
@@ -196,9 +230,11 @@ class Query implements PromiseLike<{ data: unknown; error: null }> {
 
 export function createDemoClient() {
   const tables = sampleData();
+  tables.pa_calendar_events = [...(tables.pa_calendar_events ?? []), ...(tables.lesson_calendar ?? [])];
   const session = { access_token: "demo", user: { id: "demo" } };
   return {
     from: (table: string) => new Query(tables[table] ?? []),
+    rpc: async () => ({ data: 0, error: null }),
     auth: {
       getSession: async () => ({ data: { session } }),
       onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),

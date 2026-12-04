@@ -165,7 +165,7 @@ export type Brief<C> = {
   created_at: string;
 };
 
-// 教課紀錄：課從 Apple「教課」行事曆自動來，App 只標請假
+// 教課紀錄：App 自己有學生與上課時段，課依時段產生；行事曆只當參考；每月 5 號保存上個月
 export type Classroom = "序曲" | "領域";
 export type Student = {
   id: number;
@@ -176,7 +176,19 @@ export type Student = {
   active: boolean;
   note: string | null;
 };
-export type LessonStatus = "scheduled" | "leave" | "gone";
+// 固定上課時段：每週或隔週（隔週以 start_date 那天為基準）
+export type StudentSlot = {
+  id: number;
+  student_id: number;
+  weekday: number;
+  start_time: string;
+  minutes: number;
+  every_weeks: 1 | 2;
+  start_date: string;
+  end_date: string | null;
+};
+// scheduled 照常（過去的就算有上）、leave 學生請假（0 元）、cancelled 取消（不算）
+export type LessonStatus = "scheduled" | "leave" | "cancelled";
 export type Lesson = {
   id: number;
   student_id: number;
@@ -185,5 +197,11 @@ export type Lesson = {
   status: LessonStatus;
   external_id: string | null;
   note: string | null;
+  slot_id: number | null;
+  slot_date: string | null;
+  moved: boolean;
+  classroom: Classroom | null; // 保存月份時寫入
+  rate: number | null; // 保存月份時寫入
 };
+export type LessonMonth = { month: string; locked_at: string; lessons: number; leaves: number; salary: number };
 export type TeachRate = { classroom: Classroom; rate: number | null };
