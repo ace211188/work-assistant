@@ -17,6 +17,7 @@ import ICAL from "npm:ical.js@2";
 import { createDAVClient } from "npm:tsdav@2";
 
 const TZ_OFFSET = "+08:00";
+const COOLDOWN_MIN = 20;
 
 // 同步到「下個月底」：教課紀錄要算本月預估薪水，下個月的課也要先看得到
 function endOfNextMonth(todayTaipei: string): Date {
@@ -90,6 +91,18 @@ Deno.serve(async () => {
   const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
   const log = async (note: unknown) =>
     void (await supabase.from("pa_healthcheck").insert({ source: "apple-calendar-sync", note: JSON.stringify(note) }));
+
+  // 冷卻時間：這支函式用公開的 anon key 就能呼叫，避免被連續觸發、一直去登入 iCloud。
+  // 排程每 30 分鐘一次，不受影響；手動測試時如果剛同步過，會回 skipped。
+  const since = new Date(Date.now() - COOLDOWN_MIN * 60_000).toISOString();
+  const { data: recent } = await supabase
+    .from("pa_healthcheck")
+    .select("created_at")
+    .eq("source", "apple-calendar-sync")
+    .gte("created_at", since)
+    .limit(1)
+    .maybeSingle();
+  if (recent) return Response.json({ ok: true, skipped: true, reason: `${COOLDOWN_MIN} 分鐘內已同步過` });
 
   // 貼上時常會多帶空白或換行，先清掉
   const username = Deno.env.get("APPLE_ID")?.trim();
