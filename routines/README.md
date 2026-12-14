@@ -21,7 +21,7 @@
 
 ```json
 {
-  "push": { "title": "早安 🌅", "body": "一句話預告今天的思考題" },
+  "push": { "title": "早安 🌅", "body": "一句話用今天啟發的主題勾起好奇" },
   "greeting": "一兩句開場，點出今天的重點",
   "thought_id": 12,
   "free_slots": [{ "start": "10:00", "end": "12:00", "kind": "work" }],

@@ -32,7 +32,7 @@ export type InboxItem = {
 export type Thought = {
   id: number;
   date: string;
-  format: "question" | "article" | "direction" | "concept";
+  format: "question" | "article" | "direction" | "concept" | "story";
   topic: string | null;
   title: string;
   body: string;

@@ -34,6 +34,7 @@ export default function ThoughtCard({ thought, direction }: { thought: Thought; 
 
   return (
     <article className="card px-[18px] py-[18px]">
+      {t.topic && <p className="meta mb-1">{t.topic}</p>}
       <h2 className="text-[19px] leading-[1.6] font-semibold">{t.title}</h2>
       <p className="mt-3 text-[15px] leading-[1.9] whitespace-pre-line">{t.body}</p>
       {t.question && <p className="mt-4 border-l border-fg pl-3 text-[17px] leading-[1.75] font-medium">{t.question}</p>}
