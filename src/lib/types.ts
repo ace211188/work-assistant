@@ -165,7 +165,7 @@ export type Brief<C> = {
   created_at: string;
 };
 
-// 教課紀錄：App 自己有學生與上課時段，課依時段產生；行事曆只當參考；每月 5 號保存上個月
+// 教課紀錄：學生固定時段＝本來該上的課；Apple「教課」行事曆自動判斷請假／調課／約課；每月 5 號保存上個月
 export type Classroom = "序曲" | "領域";
 export type Student = {
   id: number;
@@ -200,6 +200,7 @@ export type Lesson = {
   slot_id: number | null;
   slot_date: string | null;
   moved: boolean;
+  pinned: boolean; // 在 App 手動改過：行事曆同步不再改它
   classroom: Classroom | null; // 保存月份時寫入
   rate: number | null; // 保存月份時寫入
 };

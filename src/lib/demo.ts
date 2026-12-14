@@ -181,6 +181,8 @@ function lessonSample(today: string): Record<string, Row[]> {
   }
   // 惠琦約課：一堂在 App、一堂只在行事曆
   lessons.push({ id: id++, student_id: 10, start_at: `${thisMonth}-18T16:00:00+08:00`, end_at: null, status: "scheduled", external_id: null, note: "約課", slot_id: null, slot_date: null, moved: false, classroom: null, rate: null });
+  students.push({ id: 11, name: "小魚", aliases: [], classroom: null as unknown as string, kind: "student", active: true, note: null });
+  lessons.push({ id: id++, student_id: 11, start_at: `${thisMonth}-20T15:00:00+08:00`, end_at: null, status: "scheduled", external_id: "demo", note: "約課", slot_id: null, slot_date: null, moved: false, pinned: false, classroom: null, rate: null });
   events.push({ id: 999, source: "apple", calendar_name: "教課", title: "惠琪", start_at: `${thisMonth}-23T18:00:00+08:00`, end_at: `${thisMonth}-23T19:00:00+08:00`, all_day: false, involves_me: true, involves_me_override: null });
   const prev = lessons.filter((l) => String(l.slot_date ?? "").startsWith(prevMonth));
   return {

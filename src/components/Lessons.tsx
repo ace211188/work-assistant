@@ -29,9 +29,10 @@ function fail(error: { message: string } | null) {
   return !!error;
 }
 
-// 教課：App 自己有學生和上課時段，課依時段自動排好；Apple「教課」行事曆只拿來對照。
+// 教課：學生的固定時段＝本來該上的課，Apple「教課」行事曆＝實際排的課，資料庫每 30 分鐘拿兩邊比，
+// 自動判斷照常／請假／調課／約課（pa_reconcile_lessons）；在 App 手動改過的課以 App 為準（pinned）。
 // 每月 5 號 00:00 保存上個月（教室、鐘點費寫死），之後那個月不能再改。
-// 一頁看完：薪水與請假率 → 月曆 → 點一天：請假／調課／取消、行事曆對照 → 學生清單與時段 → 鐘點費
+// 一頁看完：薪水與請假率 → 新名字確認 → 月曆 → 點一天：請假／調課／取消 → 學生清單與時段 → 鐘點費
 export default function Lessons() {
   const [month, setMonth] = useState(() => {
     const m = taipeiDate().slice(0, 7);
@@ -48,8 +49,9 @@ export default function Lessons() {
   const [now, setNow] = useState(0); // 「已經上過」的分界，每次載入時更新
 
   const reload = useCallback(async () => {
-    // 這個月的課依時段排出來（排過的不會重複；已保存的月份不動）
+    // 這個月的課依時段排出來（排過的不會重複；已保存的月份不動），再拿行事曆比一次
     await supabase.rpc("pa_generate_lessons", { p_month: `${month}-01` });
+    await supabase.rpc("pa_reconcile_lessons");
     const [s, sl, l, mo, ev, r] = await Promise.all([
       supabase.from("pa_students").select("*").eq("kind", "student").order("name"),
       supabase.from("pa_student_slots").select("*").order("start_date"),
@@ -95,7 +97,9 @@ export default function Lessons() {
   const lessonRoom = (l: Lesson) => l.classroom ?? byId.get(l.student_id)?.classroom ?? null;
 
   // ---- 動作 ----
-  async function patchLesson(l: Lesson, patch: Partial<Lesson>) {
+  // 在 App 改過的課固定下來（pinned），行事曆同步不再改它
+  async function patchLesson(l: Lesson, change: Partial<Lesson>) {
+    const patch = { pinned: true, ...change };
     setLessons((prev) => prev.map((x) => (x.id === l.id ? { ...x, ...patch } : x)));
     const { error } = await supabase.from("pa_lessons").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", l.id);
     if (fail(error)) reload();
@@ -104,10 +108,10 @@ export default function Lessons() {
   async function dayOff(list: Lesson[], note: string) {
     const ids = list.filter((l) => l.status === "scheduled").map((l) => l.id);
     if (!ids.length) return;
-    setLessons((prev) => prev.map((x) => (ids.includes(x.id) ? { ...x, status: "cancelled", note } : x)));
+    setLessons((prev) => prev.map((x) => (ids.includes(x.id) ? { ...x, status: "cancelled", note, pinned: true } : x)));
     const { error } = await supabase
       .from("pa_lessons")
-      .update({ status: "cancelled", note, updated_at: new Date().toISOString() })
+      .update({ status: "cancelled", note, pinned: true, updated_at: new Date().toISOString() })
       .in("id", ids);
     if (fail(error)) reload();
   }
@@ -131,9 +135,32 @@ export default function Lessons() {
       end_at: new Date(start.getTime() + 3600000).toISOString(),
       status: "scheduled",
       note: "約課",
+      pinned: true,
     });
     if (!fail(error)) reload();
     return !error;
+  }
+  // 手動改過的課交回給行事曆判斷
+  async function unpin(l: Lesson) {
+    const { error } = await supabase.from("pa_lessons").update({ pinned: false }).eq("id", l.id);
+    if (fail(error)) return;
+    await supabase.rpc("pa_reconcile_lessons");
+    reload();
+  }
+  // 行事曆上的新名字：另一種寫法 → 記成別名、課交給正確的學生
+  async function mergeInto(from: Student, to: Student) {
+    const { error } = await supabase.from("pa_students").update({ aliases: [...new Set([...to.aliases, from.name])] }).eq("id", to.id);
+    if (fail(error)) return;
+    await supabase.from("pa_lessons").update({ student_id: to.id }).eq("student_id", from.id);
+    await supabase.from("pa_students").delete().eq("id", from.id);
+    await supabase.rpc("pa_reconcile_lessons");
+    reload();
+  }
+  async function notStudent(s: Student) {
+    const { error } = await supabase.from("pa_students").update({ kind: "ignore" }).eq("id", s.id);
+    if (fail(error)) return;
+    await supabase.from("pa_lessons").delete().eq("student_id", s.id).eq("pinned", false);
+    reload();
   }
   async function updateStudent(id: number, patch: Partial<Student>) {
     setStudents((prev) => prev.map((s) => (s.id === id ? { ...s, ...patch } : s)));
@@ -254,6 +281,7 @@ export default function Lessons() {
   const dayLessons = day ? byDate.get(day) ?? [] : [];
   const dayDiff = day ? diffs.get(day) : undefined;
   const roster = students.filter((s) => s.classroom);
+  const unsorted = students.filter((s) => !s.classroom);
   // 這個月還沒保存、而且已經過完：下個月 5 號保存
   const saveOn = `${shiftMonth(month, 1)}-05`;
 
@@ -273,10 +301,23 @@ export default function Lessons() {
       />
 
       <div className="card mt-6">
-        <p className="meta">{saved ? "這個月薪水（已保存）" : "本月預估薪水"}</p>
-        <p className="num mt-1 font-[family-name:var(--font-garamond)] text-[34px] leading-none">
-          {saved ? money(saved.salary) : rates.every((r) => r.rate === null) ? "—" : money(sum(counted))}
-        </p>
+        {saved ? (
+          <>
+            <p className="meta">這個月薪水（已保存）</p>
+            <p className="num mt-1 font-[family-name:var(--font-garamond)] text-[34px] leading-none">{money(saved.salary)}</p>
+          </>
+        ) : (
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <p className="meta">{month === today.slice(0, 7) ? "到今天為止" : month < today.slice(0, 7) ? "這個月" : "已上"}</p>
+              <p className="num mt-1 font-[family-name:var(--font-garamond)] text-[30px] leading-none">{money(sum(taught))}</p>
+            </div>
+            <div>
+              <p className="meta">本月預估</p>
+              <p className="num mt-1 font-[family-name:var(--font-garamond)] text-[30px] leading-none">{money(sum(counted))}</p>
+            </div>
+          </div>
+        )}
         <div className="mt-3 grid grid-cols-2 gap-2 border-t border-line pt-3">
           <div>
             <p className="meta">本月請假率</p>
@@ -296,8 +337,11 @@ export default function Lessons() {
           ? `${md(taipeiDateOf(saved.locked_at))} 已保存，這個月不能再改。`
           : month < today.slice(0, 7) || today >= `${month}-25`
             ? `${md(saveOn)} 00:00 會保存這個月，之後就不能改。`
-            : "課依每位學生的上課時段自動排好；有變動點日期改。"}
+            : "照 Apple「教課」行事曆自動判斷請假、調課、約課；在 App 改過的課以 App 為準。"}
       </p>
+      {unsorted.length > 0 && (
+        <NewNames unsorted={unsorted} roster={roster} onClassroom={(s, c) => updateStudent(s.id, { classroom: c })} onIgnore={notStudent} onMerge={mergeInto} />
+      )}
       {diffDays.size > 0 && (
         <p className="meta mt-1 px-1">
           行事曆和 App 有 {diffDays.size} 天不一樣（日期下有點），點進去看。
@@ -320,7 +364,7 @@ export default function Lessons() {
           setSelected(null);
         }}
       />
-      {loaded && monthLessons.length === 0 && <p className="meta mt-3 px-1">這個月還沒有課。到下面學生清單幫學生加上課時段，課就會排進來。</p>}
+      {loaded && monthLessons.length === 0 && <p className="meta mt-3 px-1">這個月還沒有課。學生清單裡的固定時段和 Apple「教課」行事曆上的課會自動排進來。</p>}
 
       {day && (
         <DayPanel
@@ -334,6 +378,7 @@ export default function Lessons() {
           studentOf={studentOf}
           onPatch={patchLesson}
           onDayOff={dayOff}
+          onUnpin={unpin}
           onMove={moveLesson}
           onDrop={dropLesson}
           onAdd={addLesson}
@@ -483,6 +528,7 @@ function DayPanel({
   studentOf,
   onPatch,
   onDayOff,
+  onUnpin,
   onMove,
   onDrop,
   onAdd,
@@ -497,6 +543,7 @@ function DayPanel({
   studentOf: (title: string | null) => Student | null;
   onPatch: (l: Lesson, p: Partial<Lesson>) => void;
   onDayOff: (list: Lesson[], note: string) => void;
+  onUnpin: (l: Lesson) => void;
   onMove: (l: Lesson, date: string, time: string) => Promise<void>;
   onDrop: (l: Lesson) => void;
   onAdd: (studentId: number, date: string, time: string) => Promise<boolean>;
@@ -523,9 +570,10 @@ function DayPanel({
               const notes = [
                 roomOf(l) ?? "未分類",
                 l.slot_id ? null : "約課",
-                l.moved && l.slot_date ? `從 ${md(l.slot_date)} 調來` : null,
+                l.moved && l.slot_date && l.slot_date !== day ? `從 ${md(l.slot_date)} 調來` : null,
                 cancelled ? "已取消，不算" : null,
                 l.note && l.note !== "約課" ? l.note : null,
+                l.pinned ? "手動" : null,
                 diff?.onlyApp.has(l.id) ? "行事曆上沒有" : null,
                 diff?.calLeave.has(l.id) ? "行事曆寫請假" : null,
               ].filter(Boolean);
@@ -540,6 +588,11 @@ function DayPanel({
                   </div>
                   {!locked && (
                     <div className="mt-1 flex flex-wrap justify-end gap-2">
+                      {l.pinned && l.slot_id && day >= taipeiDate(-7) && (
+                        <button onClick={() => onUnpin(l)} className="btn-quiet text-[14px]">
+                          照行事曆
+                        </button>
+                      )}
                       {cancelled ? (
                         <button onClick={() => onPatch(l, { status: "scheduled" })} className="btn-quiet text-[14px]">
                           恢復
@@ -717,6 +770,67 @@ function AddLesson({
         </button>
       </div>
     </form>
+  );
+}
+
+// 行事曆上出現沒看過的名字：問是哪間教室、不是學生、還是某位學生的另一種寫法
+function NewNames({
+  unsorted,
+  roster,
+  onClassroom,
+  onIgnore,
+  onMerge,
+}: {
+  unsorted: Student[];
+  roster: Student[];
+  onClassroom: (s: Student, c: Classroom) => void;
+  onIgnore: (s: Student) => void;
+  onMerge: (from: Student, to: Student) => void;
+}) {
+  return (
+    <>
+      <h2 className="sec">
+        <span>New names</span>
+        <span className="meta">行事曆上的新名字</span>
+      </h2>
+      <div className="card py-1">
+        <ul className="divide-y divide-line">
+          {unsorted.map((s) => (
+            <li key={s.id} className="py-3">
+              <p>
+                「<span className="font-semibold">{s.name}</span>」是哪間教室的學生？選好才會算錢。
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {CLASSROOMS.map((c) => (
+                  <button key={c} onClick={() => onClassroom(s, c)} className="btn-quiet">
+                    {c}
+                  </button>
+                ))}
+                <button onClick={() => onIgnore(s)} className="btn-quiet">
+                  不是學生
+                </button>
+                <select
+                  aria-label={`「${s.name}」其實是哪位學生`}
+                  value=""
+                  onChange={(e) => {
+                    const to = roster.find((r) => r.id === Number(e.target.value));
+                    if (to) onMerge(s, to);
+                  }}
+                  className="field basis-full"
+                >
+                  <option value="">其實是…（同一位學生的另一種寫法）</option>
+                  {roster.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </>
   );
 }
 

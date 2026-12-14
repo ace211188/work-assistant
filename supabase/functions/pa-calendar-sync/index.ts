@@ -1,8 +1,9 @@
 // 個人工作助理｜Apple 行事曆同步
 //
-// 由資料庫排程（pg_cron）每 30 分鐘呼叫一次。讀取 iCloud 行事曆從今天到下個月底的行程，
+// 由資料庫排程（pg_cron）每 30 分鐘呼叫一次。讀取 iCloud 行事曆從 7 天前到下個月底的行程，
 // 寫進 pa_calendar_events（source = 'apple'）。Apple 行事曆是宇群的個人行事曆，所以每筆都算他的行程。
-// 同步完呼叫 pa_sync_lessons()，把「教課」行事曆變成上課紀錄（pa_students、pa_lessons）。
+// 同步完呼叫 pa_sync_lessons()：拿「教課」行事曆和學生固定時段比，自動判斷照常／請假／調課／約課。
+// 往回讀 7 天，事後才在行事曆標「請假」或刪掉的課也算得到。
 // Google 教室行事曆由早晚雲端排程透過連接器同步（source = 'google'），這裡不碰。
 //
 // 需要的 Supabase secrets（由使用者自行設定，不經過對話）：
@@ -125,7 +126,7 @@ Deno.serve(async () => {
 
   const syncStartedAt = new Date().toISOString();
   const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Taipei" });
-  const start = new Date(`${today}T00:00:00${TZ_OFFSET}`);
+  const start = new Date(new Date(`${today}T00:00:00${TZ_OFFSET}`).getTime() - 7 * 86400_000);
   const end = endOfNextMonth(today);
   const days = Math.round((end.getTime() - start.getTime()) / 86400_000);
 
@@ -165,8 +166,8 @@ Deno.serve(async () => {
       .lt("start_at", end.toISOString())
       .lt("synced_at", syncStartedAt);
 
-    // 把「教課」行事曆變成上課紀錄（學生清單、每堂課；請假由 App 標）。
-    // 一筆行程都沒抓到多半是 iCloud 暫時出錯，這輪先不動上課紀錄，免得未來的課全被當成「不見了」
+    // 拿「教課」行事曆判斷每堂課（照常／請假／調課／約課），App 裡手動改過的課不動。
+    // 一筆行程都沒抓到多半是 iCloud 暫時出錯，這輪先不動上課紀錄，免得課全被當成請假
     const { data: lessons, error: lessonError } =
       rows.length > 0 ? await supabase.rpc("pa_sync_lessons") : { data: "skipped", error: null };
 
