@@ -42,6 +42,36 @@
 - 拖延：沒完成的待辦中 `defer_count >= 2` 的，最多 2 件放進 `stale`，用好奇而非責備的語氣問他卡在哪裡
 - `summary`：一兩句話回顧今天。看他實際完成了什麼、今天有幾堂課；肯定做到的部分。完成很少的日子也不要責備
 
+### 3.5 課表（教課紀錄）
+
+上課紀錄由資料庫每 30 分鐘拿 Apple「教課」行事曆和學生固定時段比對、自動更新（`pa_lessons`），**這裡只讀、不要改任何一堂課**。目的是讓他知道行事曆幫他記了什麼。
+
+先讀最近 6 天晚上內容裡已經列過的變動，避免天天重複：
+`select content->'lessons'->'changes' from pa_briefs where user_id = USER_ID and kind = 'evening' and date >= TODAY - 6 and date < TODAY;`
+
+1. **今天的課**：
+   ```sql
+   select to_char(l.start_at at time zone 'Asia/Taipei', 'HH24:MI') t, s.name, l.status, l.note, l.moved, l.slot_id is null extra
+   from pa_lessons l join pa_students s on s.id = l.student_id
+   where l.user_id = USER_ID and (l.start_at at time zone 'Asia/Taipei')::date = TODAY order by l.start_at;
+   ```
+   寫成一句 `lessons.today`：上了幾堂（status = 'scheduled'），有誰請假、調課、約課、取消就點名，例如「今天上了 5 堂；仲寬請假，熙恩調到週三 13:00。」沒課就寫「今天沒有課。」
+2. **接下來 7 天跟平常不一樣的課**（TOMORROW 到 TODAY+7）：`status <> 'scheduled'`、`moved`、或 `slot_id is null`（約課）的課。調課要說從哪天（`slot_date`）調到哪天。
+   **前 6 天晚上已經列過的（同學生、同日期時間、同種變動）不要再列**；沒有新的就給空陣列。
+   每筆寫進 `lessons.changes`：`{ "date": "MM-DD", "time": "HH:MM", "name": "學生", "kind": "請假|調課|約課|取消", "note": "一句說明，例如「從 12/20 調來」「行事曆寫請假」「老師請假」」 }`
+3. **新名字**：`select name from pa_students where user_id = USER_ID and kind = 'student' and classroom is null;` → `lessons.new_names`（他要在 App 的 Lessons 分頁選教室才會算錢）。
+4. **本月薪水**：
+   ```sql
+   select count(*) filter (where l.status = 'scheduled' and l.start_at <= now()) taught,
+          coalesce(sum(coalesce(l.rate, t.rate)) filter (where l.status = 'scheduled' and l.start_at <= now()), 0) to_date,
+          count(*) filter (where l.status = 'scheduled') planned,
+          coalesce(sum(coalesce(l.rate, t.rate)) filter (where l.status = 'scheduled'), 0) estimate
+   from pa_lessons l join pa_students s on s.id = l.student_id
+   left join pa_teach_rates t on t.user_id = s.user_id and t.classroom = s.classroom
+   where l.user_id = USER_ID and date_trunc('month', l.start_at at time zone 'Asia/Taipei') = date_trunc('month', TODAY::timestamp);
+   ```
+   → `lessons.month`：`{ "taught": 36, "to_date": 19100, "planned": 65, "estimate": 34210 }`
+
 ### 4. 擬明天的排程草稿
 
 1. 明天的工作時段：`pa_work_hours` 中 weekday = 明天星期幾（0=週日）的所有區段；沒有設定就當作休息日，排程留空。
@@ -64,6 +94,12 @@ content 格式：
 {
   "push": { "title": "今天辛苦了 🌙", "body": "<15 字內，例如：完成 4 件，明天草稿好了>" },
   "summary": "...",
+  "lessons": {
+    "today": "今天上了 5 堂；仲寬請假。",
+    "changes": [{ "date": "12-23", "time": "13:00", "name": "熙恩", "kind": "調課", "note": "從 12/20 調來" }],
+    "new_names": ["胤伯"],
+    "month": { "taught": 36, "to_date": 19100, "planned": 65, "estimate": 34210 }
+  },
   "done_ids": [0],
   "undone_ids": [0],
   "stale": [{ "todo_id": 0, "message": "..." }],
@@ -81,6 +117,6 @@ content 格式：
 
 ### 6. 紀錄
 
-`insert into pa_healthcheck (source, note) values ('routine-evening', '<一行摘要：同步幾筆行程、整理幾則收件匣、完成/未完成幾件、明天排了幾件>');`
+`insert into pa_healthcheck (source, note) values ('routine-evening', '<一行摘要：同步幾筆行程、整理幾則收件匣、完成/未完成幾件、課表變動幾筆、明天排了幾件>');`
 
 最後用三行回報做了什麼。不要在回報中列出行程或待辦的內容。

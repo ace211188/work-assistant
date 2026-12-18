@@ -137,8 +137,16 @@ export type MorningContent = {
 
 export type PlanItem = { todo_id: number; start?: string; end?: string; reason?: string };
 
+export type LessonChange = { date: string; time: string; name: string; kind: string; note?: string };
 export type EveningContent = {
   summary?: string;
+  // 課表：晚上排程從 pa_lessons 讀出來的今天、接下來 7 天的變動、新名字、本月薪水
+  lessons?: {
+    today?: string;
+    changes?: LessonChange[];
+    new_names?: string[];
+    month?: { taught: number; to_date: number; planned: number; estimate: number };
+  };
   done_ids?: number[];
   undone_ids?: number[];
   stale?: { todo_id: number; message: string }[];

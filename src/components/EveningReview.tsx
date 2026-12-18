@@ -105,6 +105,8 @@ export default function EveningReview({
         <p className="card mt-5 text-[15px] leading-[1.9]">每天晚上 10 點，助理會擬好今天的回顧和明天的排程草稿，你調整一下按確認就好。</p>
       )}
 
+      {c.lessons && <LessonsRecap lessons={c.lessons} />}
+
       <h2 className="sec">
         <span>Done today</span>
         <span className="num not-italic">{doneToday.length}</span>
@@ -210,6 +212,54 @@ export default function EveningReview({
         <a href={discussEveningUrl(c.summary ?? "", undone.map((t) => t.title))} className="btn-quiet">
           <IconMessageCircle size={17} stroke={1.6} /> 聊聊
         </a>
+      </div>
+    </>
+  );
+}
+
+// 課表：行事曆今天幫他記了什麼、接下來一週有哪些課跟平常不一樣
+function LessonsRecap({ lessons }: { lessons: NonNullable<EveningContent["lessons"]> }) {
+  const money = (n: number) => `NT$ ${n.toLocaleString("en-US")}`;
+  const changes = lessons.changes ?? [];
+  const names = lessons.new_names ?? [];
+  return (
+    <>
+      <h2 className="sec">
+        <span>Lessons</span>
+        <a href="#lessons" className="meta underline underline-offset-4">
+          看月曆
+        </a>
+      </h2>
+      <div className="card py-3">
+        {lessons.today && <p className="leading-relaxed">{lessons.today}</p>}
+        {lessons.month && (
+          <p className="meta mt-1">
+            本月到今天 {lessons.month.taught} 堂 <span className="num whitespace-nowrap">{money(lessons.month.to_date)}</span>・預估 {lessons.month.planned} 堂{" "}
+            <span className="num whitespace-nowrap">{money(lessons.month.estimate)}</span>
+          </p>
+        )}
+        {changes.length > 0 && (
+          <>
+            <p className="meta mt-3">接下來一週跟平常不一樣</p>
+            <ul className="mt-1 divide-y divide-line">
+              {changes.map((ch, i) => (
+                <li key={i} className="flex items-baseline gap-3 py-2">
+                  <span className="num w-[86px] shrink-0">
+                    {ch.date} {ch.time}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    {ch.name}
+                    <span className="meta ml-2">
+                      {ch.kind}
+                      {ch.note ? `・${ch.note}` : ""}
+                    </span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        {names.length > 0 && <p className="meta mt-3">行事曆上的新名字：{names.join("、")}。到 Lessons 選教室才會算錢。</p>}
       </div>
     </>
   );

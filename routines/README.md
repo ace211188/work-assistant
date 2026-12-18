@@ -54,6 +54,12 @@
 {
   "push": { "title": "今天辛苦了 🌙", "body": "完成 4 件，明天的排程草稿好了" },
   "summary": "一兩句回顧今天",
+  "lessons": {
+    "today": "今天上了 5 堂；仲寬請假。",
+    "changes": [{ "date": "12-23", "time": "13:00", "name": "熙恩", "kind": "調課", "note": "從 12/20 調來" }],
+    "new_names": ["胤伯"],
+    "month": { "taught": 36, "to_date": 19100, "planned": 65, "estimate": 34210 }
+  },
   "done_ids": [1, 2],
   "undone_ids": [5],
   "stale": [{ "todo_id": 5, "message": "這件延第二次了，是卡在哪裡？" }],

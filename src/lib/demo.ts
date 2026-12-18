@@ -117,6 +117,15 @@ function sampleData(): Record<string, Row[]> {
         id: 2, date: today, kind: "evening", status: "draft", created_at: now,
         content: {
           summary: "今天完成了兩件事，房租也繳了。體驗券還沒送印，明天上午先處理。",
+          lessons: {
+            today: "今天上了 5 堂；仲寬請假，熙恩調到週三 13:00。",
+            changes: [
+              { date: "12-23", time: "13:00", name: "熙恩", kind: "調課", note: "從 12/20 調來" },
+              { date: "12-25", time: "16:00", name: "珮瑜", kind: "取消", note: "老師請假" },
+            ],
+            new_names: ["胤伯"],
+            month: { taught: 36, to_date: 19100, planned: 65, estimate: 34210 },
+          },
           undone_ids: [1, 3],
           tomorrow: { date: taipeiDate(1), plan: [{ todo_id: 1, start: "10:00", end: "11:00", reason: "早上精神最好，先處理最急的。" }, { todo_id: 3, start: "11:30", end: "12:00" }] },
           reflection_question: "今天哪個瞬間，讓你覺得做這行是值得的？",
